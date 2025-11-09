@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>EL MOTIVO S.A.</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#006d46">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+  <script src="https://alcdn.msauth.net/browser/2.38.1/js/msal-browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root { --g1:#006d46; --g2:#00774f; --g3:#008259; --g4:#008d62; --g5:#00986c; --text:#e9edef; --muted:#cfe5db; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--g1); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;
+           height:100vh; display:grid; grid-template-rows:58px 1fr; }
+    header { display:flex; align-items:center; gap:10px; padding:8px 12px; background:var(--g2); border-bottom:1px solid var(--g3); }
+    header h1 { font-size:15px; margin:0; font-weight:700; letter-spacing:0.2px; }
+    header .flex { margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    button { background:var(--g4); color:#05261c; border:none; border-radius:10px; padding:8px 10px; font-weight:700; cursor:pointer; }
+    button.secondary { background:#0a4b35; color:var(--text); }
+    button.success { background:var(--g5); color:#043523; }
+    button.danger { background:#ff6b6b; color:#2b0000; }
+    main { display:grid; grid-template-columns: 420px 1fr; gap:12px; padding:12px; height:calc(100vh - 58px); }
+    #left { background:var(--g2); border:1px solid var(--g3); border-radius:14px; padding:12px; overflow:auto; }
+    #map { height:100%; width:100%; border:1px solid var(--g3); border-radius:14px; }
+    label { display:block; font-size:12px; color:var(--muted); margin:8px 0 4px; }
+    input, select, textarea { width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--g3); background:#0b3f2e; color:var(--text); outline:none; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .list { display:grid; gap:8px; }
+    .card { border:1px solid var(--g3); background:#0a3a2a; border-radius:12px; padding:10px; }
+    .title { font-weight:700; } .small { font-size:12px; } .muted { color:var(--muted); }
+    .group { border:1px dashed var(--g3); border-radius:12px; padding:8px; }
+    .group h4 { margin:0 0 6px 0; font-size:13px; color:#e4fff3; }
+    .tabs { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
+    .tab { padding:6px 10px; border-radius:999px; border:1px solid var(--g3); background:#0e4d37; color:#e1fff3; cursor:pointer; font-size:12px; }
+    .tab.active { background:#0b3f2e; color:#ffffff; border-color:#1a7b57; }
+    @media (max-width: 980px){ main{ grid-template-columns:1fr; } #map{ height:55vh; } }
+    a.link { color:var(--g5); text-decoration:underline; }
+    .pill { font-size:12px; padding:4px 8px; border-radius:999px; border:1px solid var(--g3); background:#0e4d37; color:#e1fff3; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>EL MOTIVO S.A.</h1>
+    <div class="flex">
+      <button id="btnLocate" class="secondary">📍 Mi ubicación</button>
+      <button id="btnExportXLSX" class="secondary">⬇️ Excel</button>
+      <button id="btnExport" class="secondary">Exportar .json</button>
+      <label for="importFile" class="secondary" style="padding:8px 10px; border-radius:10px; cursor:pointer;">Importar</label>
+      <input type="file" id="importFile" accept=".json" style="display:none"/>
+      <button id="btnOneDrive" class="success">☁️ Conectar OneDrive</button>
+      <span id="syncState" class="pill">OneDrive: desconectado</span>
+    </div>
+  </header>
+
+  <main>
+    <aside id="left">
+      <div class="row">
+        <div>
+          <label>Campaña</label>
+          <select id="campaignSelect">
+            <option>2023/24</option>
+            <option selected>2024/25</option>
+            <option>2025/26</option>
+            <option>2026/27</option>
+          </select>
+        </div>
+        <div>
+          <label>Establecimiento (filtro)</label>
+          <select id="farmFilter"><option value="">Todos</option></select>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:10px;">
+        <h3 style="margin:0 0 8px 0;">Agregar Lote</h3>
+        <div class="row">
+          <div>
+            <label>Establecimiento</label>
+            <input list="farmList" id="lotFarmName" placeholder="Escribí o elegí" />
+            <datalist id="farmList"></datalist>
+          </div>
+          <div>
+            <label>Nombre del lote</label>
+            <input id="lotName" placeholder="Ej: Lote Norte" />
+          </div>
+        </div>
+        <div class="row">
+          <div><label>Cultivo</label><input id="lotCrop" placeholder="Maíz/Soja/Trigo"/></div>
+          <div><label>Superficie (ha)</label><input id="lotArea" type="number" step="0.01" placeholder="18"/></div>
+        </div>
+        <div class="row">
+          <div><label>Latitud</label><input id="lotLat" placeholder="-33.184"/></div>
+          <div><label>Longitud</label><input id="lotLng" placeholder="-64.320"/></div>
+        </div>
+        <div class="row">
+          <div><label>Notas</label><input id="lotNotes" placeholder="Observaciones..."/></div>
+          <div style="display:flex;align-items:end;"><button id="btnPickLot" class="secondary" style="width:100%;">Punto en mapa</button></div>
+        </div>
+        <button id="btnAddLot" class="success" style="width:100%; margin-top:6px;">Agregar lote</button>
+      </div>
+
+      <div class="section" style="margin-top:12px;">
+        <h3 style="margin:0 0 6px 0;">Lotes agrupados (<span id="lotsCount">0</span>)</h3>
+        <div id="lotsGrouped" class="list"></div>
+      </div>
+
+      <div class="section">
+        <h3 style="margin:8px 0;">Datos del Lote</h3>
+        <div id="activeLotBox" class="muted small">Ningún lote seleccionado.</div>
+
+        <div id="lotTabs" class="tabs hidden">
+          <div class="tab active" data-tab="cultivo">Cultivo</div>
+          <div class="tab" data-tab="pulv">Pulverizaciones</div>
+          <div class="tab" data-tab="obs">Observaciones</div>
+        </div>
+
+        <div id="tabCultivo" class="card hidden">
+          <div class="row">
+            <div><label>Cultivo</label><input id="cCrop" placeholder="Maíz / Soja / Trigo" /></div>
+            <div><label>Fecha siembra</label><input id="cSiembra" type="date" /></div>
+          </div>
+          <div class="row">
+            <div><label>Híbrido/Variedad</label><input id="cVar" placeholder="Ej: DM 2772 / P2114" /></div>
+            <div><label>Densidad (pl/ha)</label><input id="cDens" type="number" step="1" placeholder="70000" /></div>
+          </div>
+          <div class="row">
+            <div><label>Notas</label><input id="cNotes" placeholder="Lote bajo/alto, antecesor, etc." /></div>
+            <div style="display:flex;align-items:end"><button id="btnSaveCultivo" class="success" style="width:100%">Guardar cultivo</button></div>
+          </div>
+        </div>
+
+        <div id="tabPulv" class="card hidden">
+          <div class="row">
+            <div><label>Fecha</label><input id="pDate" type="date" /></div>
+            <div><label>Objetivo</label><select id="pObjetivo"><option>Maleza</option><option>Plaga</option><option>Enfermedad</option><option>Otro</option></select></div>
+          </div>
+          <div class="row">
+            <div><label>Producto</label><input id="pProducto" placeholder="Ej: Glifosato 48%" /></div>
+            <div><label>Dosis</label><input id="pDosis" placeholder="L/ha o g/ha" /></div>
+          </div>
+          <div class="row">
+            <div><label>Volumen (L/ha)</label><input id="pVolumen" type="number" step="0.1" placeholder="100" /></div>
+            <div><label>Nota</label><input id="pNota" placeholder="Condiciones, mezcla, etc." /></div>
+          </div>
+          <div class="row">
+            <button id="btnPulvHere" class="secondary">Usar mi ubicación</button>
+            <button id="btnAddPulv" class="success">Agregar pulverización</button>
+          </div>
+          <div id="pulvList" class="list" style="margin-top:8px"></div>
+        </div>
+
+        <div id="tabObs" class="card hidden">
+          <div class="row">
+            <div><label>Tipo</label><select id="obsType"><option>Maleza</option><option>Plaga</option><option>Enfermedad</option><option>Estado fenológico</option><option>Otro</option></select></div>
+            <div><label>Fecha</label><input id="obsDate" type="date"/></div>
+          </div>
+          <label>Nota</label><textarea id="obsNote" placeholder="Descripción, umbral, etc."></textarea>
+          <label>URL de foto (opcional)</label><input id="obsPhoto" placeholder="https://..." />
+          <div class="row">
+            <button id="btnObsHere" class="secondary">Usar mi ubicación</button>
+            <button id="btnAddObs" class="success">Agregar observación</button>
+          </div>
+          <div id="obsList" class="list" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </aside>
+    <section id="map"></section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    // ===== PWA register
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js');
+      });
+    }
+
+    // ===== MSAL + Graph (OneDrive) =====
+    const MSAL_CLIENT_ID = "PONER_TU_CLIENT_ID_AQUI";
+    const MSAL_REDIRECT_URI = location.origin + location.pathname; // debe coincidir con la app en Azure
+    const msalConfig = {
+      auth: { clientId: MSAL_CLIENT_ID, redirectUri: MSAL_REDIRECT_URI },
+      cache: { cacheLocation: "localStorage", storeAuthStateInCookie: true }
+    };
+    const graphScopes = ["Files.ReadWrite.AppFolder", "offline_access"];
+    const msalInstance = new msal.PublicClientApplication(msalConfig);
+    let account = null;
+
+    async function msalLogin() {
+      try {
+        const resp = await msalInstance.loginPopup({ scopes: graphScopes });
+        account = resp.account;
+      } catch(e) {
+        console.warn("loginPopup falló, probando redirect...", e);
+        msalInstance.loginRedirect({ scopes: graphScopes });
+        return;
+      }
+      updateSyncState();
+    }
+
+    async function getToken() {
+      if (!account) {
+        const accounts = msalInstance.getAllAccounts();
+        if (accounts.length) account = accounts[0];
+      }
+      if (!account) throw new Error("No autenticado");
+      try {
+        const resp = await msalInstance.acquireTokenSilent({ account, scopes: graphScopes });
+        return resp.accessToken;
+      } catch(e) {
+        const resp = await msalInstance.acquireTokenPopup({ scopes: graphScopes });
+        return resp.accessToken;
+      }
+    }
+
+    async function graphPut(path, blob) {
+      const token = await getToken();
+      const url = "https://graph.microsoft.com/v1.0/me/drive/special/approot:" + path + ":/content";
+      const r = await fetch(url, { method:"PUT", headers: { "Authorization":"Bearer " + token, "Content-Type":"application/json" }, body: blob });
+      if (!r.ok) throw new Error("Graph PUT error " + r.status);
+      return await r.json();
+    }
+
+    function updateSyncState(text) {
+      const el = document.getElementById('syncState');
+      const accs = msalInstance.getAllAccounts();
+      const ok = accs.length > 0;
+      el.textContent = text || (ok ? "OneDrive: conectado" : "OneDrive: desconectado");
+    }
+
+    // ===== Estado
+    const STORAGE_KEY = "campoapp_el_motivo_google_onedrive_pwa";
+    const defaultState = { campaign: "2024/25", lots: [], pulv: [], obs: [] };
+    let state = loadState();
+    function loadState(){ try{ const raw=localStorage.getItem(STORAGE_KEY); return raw? JSON.parse(raw): defaultState; }catch(e){ return defaultState; } }
+    function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); render(); queueSync(); }
+
+    // ===== Sync queue
+    let syncTimer = null;
+    function queueSync() {
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(runSync, 800);
+    }
+    async function runSync() {
+      try {
+        const accs = msalInstance.getAllAccounts();
+        if (!navigator.onLine || !accs.length) return;
+        const data = JSON.stringify(state);
+        await graphPut("/EL_MOTIVO_SA/data.json", new Blob([data], {type:"application/json"}));
+        updateSyncState("OneDrive: sincronizado ✓");
+      } catch(e) {
+        console.log("Sync diferida:", e.message);
+        updateSyncState("OneDrive: en espera (sin red / token)");
+      }
+    }
+
+    document.getElementById('btnOneDrive').addEventListener('click', msalLogin);
+
+    // ===== Refs UI
+    const campaignSelect = document.getElementById('campaignSelect');
+    const farmFilter = document.getElementById('farmFilter');
+    const lotFarmName = document.getElementById('lotFarmName');
+    const farmList = document.getElementById('farmList');
+    const lotName = document.getElementById('lotName');
+    const lotCrop = document.getElementById('lotCrop');
+    const lotLat = document.getElementById('lotLat');
+    const lotLng = document.getElementById('lotLng');
+    const lotArea = document.getElementById('lotArea');
+    const lotNotes = document.getElementById('lotNotes');
+    const lotsGrouped = document.getElementById('lotsGrouped');
+    const lotsCount = document.getElementById('lotsCount');
+    const activeLotBox = document.getElementById('activeLotBox');
+    const tabHeader = document.getElementById('lotTabs');
+    const tabCultivo = document.getElementById('tabCultivo');
+    const tabPulv = document.getElementById('tabPulv');
+    const tabObs = document.getElementById('tabObs');
+    const cCrop = document.getElementById('cCrop'); const cSiembra = document.getElementById('cSiembra'); const cVar = document.getElementById('cVar'); const cDens = document.getElementById('cDens'); const cNotes = document.getElementById('cNotes');
+    const pDate = document.getElementById('pDate'); const pObjetivo = document.getElementById('pObjetivo'); const pProducto = document.getElementById('pProducto'); const pDosis = document.getElementById('pDosis'); const pVolumen = document.getElementById('pVolumen'); const pNota = document.getElementById('pNota'); const pulvList = document.getElementById('pulvList');
+    const obsType = document.getElementById('obsType'); const obsDate = document.getElementById('obsDate'); const obsNote = document.getElementById('obsNote'); const obsPhoto = document.getElementById('obsPhoto'); const obsList = document.getElementById('obsList');
+
+    // ===== Util
+    function onlyDate(iso){ if(!iso) return ""; const d=new Date(iso); return d.toISOString().slice(0,10); }
+    function lotCultivo(l){ return (l.cultivo && (l.cultivo.cultivo || '')) || l.crop || ''; }
+    function lotVariedad(l){ return (l.cultivo && (l.cultivo.variedad || '')) || ''; }
+    function lotFechaSiembra(l){ return (l.cultivo && l.cultivo.siembra) ? l.cultivo.siembra : ''; }
+
+    // ===== Mapa (Google Sat por defecto)
+    const map = L.map('map').setView([-33.185, -64.32], 12);
+    const googleSat = L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', { maxZoom: 20, attribution: '© Google' }).addTo(map);
+    const esri = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles © Esri, Maxar' });
+    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, attribution:'© OpenStreetMap' });
+    L.control.layers({ "Google Satélite": googleSat, "Esri Satélite": esri, "OSM": osm }).addTo(map);
+
+    let meMarker=null, meCircle=null, pickLot=false;
+    document.getElementById('btnLocate').addEventListener('click', ()=>{ startGeolocation(); centerOnMe(); });
+    function startGeolocation(){
+      if (!navigator.geolocation) return alert("Geolocalización no soportada");
+      navigator.geolocation.watchPosition(pos=>{
+        const {latitude, longitude, accuracy} = pos.coords;
+        const latlng=[latitude,longitude];
+        if(!meMarker){ meMarker=L.marker(latlng,{title:'Mi ubicación'}).addTo(map); meCircle=L.circle(latlng,{radius:accuracy,color:'#00986c',fillOpacity:0.1}).addTo(map); }
+        else{ meMarker.setLatLng(latlng); meCircle.setLatLng(latlng).setRadius(accuracy); }
+      }, err=>alert("No se pudo obtener ubicación: "+err.message), {enableHighAccuracy:true, timeout:10000});
+    }
+    function centerOnMe(){ if(meMarker){ map.setView(meMarker.getLatLng(), 16); } else { navigator.geolocation.getCurrentPosition(p=>map.setView([p.coords.latitude,p.coords.longitude],16)); } }
+
+    document.getElementById('btnPickLot').addEventListener('click', ()=>{ pickLot=true; alert("Tocá el mapa para capturar Lat/Long del lote."); });
+    map.on('click', (e)=>{ if(pickLot){ lotLat.value=e.latlng.lat.toFixed(6); lotLng.value=e.latlng.lng.toFixed(6); pickLot=false; } });
+
+    let markersLayer = L.layerGroup().addTo(map);
+    let activeLotId = null;
+
+    function render(){
+      const farms = Array.from(new Set(state.lots.map(l => l.farm))).sort();
+      farmFilter.innerHTML = '<option value="">Todos</option>' + farms.map(f=>`<option value="${f}">${f}</option>`).join('');
+      farmList.innerHTML = farms.map(f=>`<option value="${f}">`).join('');
+
+      markersLayer.clearLayers();
+      const current = state.lots.filter(l => l.campaign === state.campaign && (!farmFilter.value || l.farm === farmFilter.value));
+      current.forEach(l => {
+        const m = L.circleMarker([l.lat, l.lng], { radius:6, color:'var(--g5)', fillColor:'#00986c', fillOpacity:0.9 });
+        m.addTo(markersLayer);
+        m.bindPopup(`<b>${l.name}</b> • ${l.farm}<br>${l.crop||''} • ${l.area||'—'} ha<br>
+              <small>${l.campaign} • (${l.lat.toFixed(4)}, ${l.lng.toFixed(4)})</small>`);
+        m.on('click', ()=> setActiveLot(l.id));
+      });
+
+      const byFarm = {};
+      current.forEach(l => { byFarm[l.farm] = byFarm[l.farm] || []; byFarm[l.farm].push(l); });
+      const farmNames = Object.keys(byFarm).sort();
+      lotsCount.textContent = current.length;
+      lotsGrouped.innerHTML = '';
+      farmNames.forEach(fname => {
+        const cont = document.createElement('div'); cont.className='group';
+        const header = document.createElement('h4'); header.textContent = `${fname} • ${byFarm[fname].length} lotes`; cont.appendChild(header);
+        byFarm[fname].forEach(l => {
+          const div = document.createElement('div'); div.className='card';
+          div.innerHTML = `<div class="title">${l.name}</div>
+                           <div class="small muted">${l.crop||'—'} • ${l.area||'—'} ha • ${l.campaign}</div>
+                           <div class="small muted">(${l.lat.toFixed(5)}, ${l.lng.toFixed(5)})</div>
+                           <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap">
+                             <button class="secondary" data-id="${l.id}">Ver</button>
+                             <button class="danger" data-del="${l.id}">Borrar</button>
+                           </div>`;
+          div.querySelector('[data-id]').addEventListener('click', ()=> setActiveLot(l.id));
+          div.querySelector('[data-del]').addEventListener('click', ()=> deleteLot(l.id));
+          cont.appendChild(div);
+        });
+        lotsGrouped.appendChild(cont);
+      });
+
+      const lot = state.lots.find(x=>x.id===activeLotId && x.campaign===state.campaign);
+      const activeLotBox = document.getElementById('activeLotBox');
+      const tabHeader = document.getElementById('lotTabs');
+      const tabCultivo = document.getElementById('tabCultivo');
+      const tabPulv = document.getElementById('tabPulv');
+      const tabObs = document.getElementById('tabObs');
+      const cCrop = document.getElementById('cCrop'); const cSiembra = document.getElementById('cSiembra'); const cVar = document.getElementById('cVar'); const cDens = document.getElementById('cDens'); const cNotes = document.getElementById('cNotes');
+      const pDate = document.getElementById('pDate'); const pObjetivo = document.getElementById('pObjetivo'); const pProducto = document.getElementById('pProducto'); const pDosis = document.getElementById('pDosis'); const pVolumen = document.getElementById('pVolumen'); const pNota = document.getElementById('pNota'); const pulvList = document.getElementById('pulvList');
+      const obsType = document.getElementById('obsType'); const obsDate = document.getElementById('obsDate'); const obsNote = document.getElementById('obsNote'); const obsPhoto = document.getElementById('obsPhoto'); const obsList = document.getElementById('obsList');
+
+      if(!lot){
+        activeLotBox.textContent = "Ningún lote seleccionado.";
+        tabHeader.classList.add('hidden'); tabCultivo.classList.add('hidden'); tabPulv.classList.add('hidden'); tabObs.classList.add('hidden');
+      } else {
+        activeLotBox.innerHTML = `<b>${lot.name}</b> – ${lot.farm} • ${lot.crop || ''} • ${lot.area || '—'} ha<br>
+          <span class="muted small">${lot.campaign} • (${lot.lat.toFixed(5)}, ${lot.lng.toFixed(5)})</span>`;
+        tabHeader.classList.remove('hidden');
+        cCrop.value = (lot.cultivo?.cultivo)||''; cSiembra.value = (lot.cultivo?.siembra)||''; cVar.value = (lot.cultivo?.variedad)||''; cDens.value = (lot.cultivo?.densidad)||''; cNotes.value = (lot.cultivo?.notas)||'';
+        tabCultivo.classList.remove('hidden');
+
+        const pItems = state.pulv.filter(p=>p.lotId===lot.id && p.campaign===state.campaign).sort((a,b)=> new Date(b.when)-new Date(a.when));
+        pulvList.innerHTML=''; pItems.forEach(p=>{
+          const el=document.createElement('div'); el.className='card';
+          el.innerHTML=`<div class="title">${p.producto} — ${p.dosis||''}</div>
+                        <div class="small">${p.objetivo||''} • ${onlyDate(p.when)} • Vol: ${p.volumen||'-'} L/ha</div>
+                        <div class="small muted">${p.note||''}</div>`;
+          pulvList.appendChild(el);
+        });
+        tabPulv.classList.remove('hidden');
+
+        const oItems = state.obs.filter(o=>o.lotId===lot.id && o.campaign===state.campaign).sort((a,b)=> new Date(b.when)-new Date(a.when));
+        obsList.innerHTML=''; oItems.forEach(o=>{
+          const el=document.createElement('div'); el.className='card';
+          el.innerHTML=`<div class="title">${o.type} – ${onlyDate(o.when)}</div>
+                        <div class="small">${o.note||''}</div>${o.photo? `<div class="small"><a class="link" href="${o.photo}" target="_blank">Ver foto</a></div>`:''}`;
+          obsList.appendChild(el);
+        });
+        tabObs.classList.remove('hidden');
+      }
+    }
+
+    function setActiveLot(id){ activeLotId = id; const lot = state.lots.find(l=>l.id===id); if(lot){ map.setView([lot.lat, lot.lng], 15); } render(); }
+    function deleteLot(id){
+      if(!confirm("¿Borrar este lote y sus registros (pulv/obs)?")) return;
+      state.lots = state.lots.filter(l=>l.id!==id);
+      state.obs = state.obs.filter(o=>o.lotId!==id);
+      state.pulv = state.pulv.filter(p=>p.lotId!==id);
+      if(activeLotId===id) activeLotId=null; saveState();
+    }
+
+    // Eventos
+    campaignSelect.addEventListener('change', ()=>{ state.campaign = campaignSelect.value; saveState(); });
+    farmFilter.addEventListener('change', render);
+    document.getElementById('btnAddLot').addEventListener('click', ()=>{
+      const farm = lotFarmName.value.trim();
+      const name = lotName.value.trim();
+      const crop = lotCrop.value.trim();
+      const lat = parseFloat(lotLat.value);
+      const lng = parseFloat(lotLng.value);
+      const area = parseFloat(lotArea.value);
+      const notes = lotNotes.value.trim();
+      if(!farm) return alert("Completá el Establecimiento.");
+      if(!name || isNaN(lat) || isNaN(lng)) return alert("Completá: Nombre, Latitud y Longitud del lote.");
+      const id = `${name.replace(/\s+/g,'_')}-${state.campaign}-${Math.random().toString(36).slice(2,6)}`;
+      state.lots.push({ id, farm, name, crop, lat, lng, area, notes, campaign: state.campaign, cultivo:{cultivo:crop, siembra:'', variedad:'', densidad:'', notas:''} });
+      lotName.value=lotCrop.value=lotArea.value=lotNotes.value=""; saveState();
+    });
+
+    document.getElementById('btnPulvHere').addEventListener('click', ()=>{
+      if(!('geolocation' in navigator)) return alert("Geolocalización no disponible");
+      navigator.geolocation.getCurrentPosition(pos=>{
+        const {latitude,longitude}=pos.coords;
+        pNota.value=(pNota.value||"")+` (pos: ${latitude.toFixed(5)}, ${longitude.toFixed(5)})`;
+      }, err=>alert("No se pudo leer ubicación: "+err.message), {enableHighAccuracy:true, timeout:8000});
+    });
+    document.getElementById('btnAddPulv').addEventListener('click', ()=>{
+      if(!activeLotId) return alert("Seleccioná un lote primero.");
+      const when = pDate.value ? new Date(pDate.value).toISOString() : new Date().toISOString();
+      const pos = meMarker? meMarker.getLatLng() : map.getCenter();
+      const payload = { id:"P-"+Math.random().toString(36).slice(2,8), lotId:activeLotId, campaign:state.campaign, objetivo:pObjetivo.value, producto:pProducto.value.trim(), dosis:pDosis.value.trim(), volumen:parseFloat(pVolumen.value)||null, note:pNota.value.trim(), lat:pos.lat, lng:pos.lng, when };
+      if(!payload.producto) return alert("Completá al menos el producto.");
+      state.pulv.push(payload); pProducto.value=pDosis.value=pVolumen.value=pNota.value=""; saveState();
+    });
+
+    document.getElementById('btnObsHere').addEventListener('click', ()=>{
+      if(!('geolocation' in navigator)) return alert("Geolocalización no disponible");
+      navigator.geolocation.getCurrentPosition(pos=>{
+        const {latitude,longitude}=pos.coords;
+        obsNote.value=(obsNote.value||"")+` (pos: ${latitude.toFixed(5)}, ${longitude.toFixed(5)})`;
+      }, err=>alert("No se pudo leer ubicación: "+err.message), {enableHighAccuracy:true, timeout:8000});
+    });
+    document.getElementById('btnAddObs').addEventListener('click', ()=>{
+      if(!activeLotId) return alert("Seleccioná un lote primero.");
+      const type=obsType.value, when=obsDate.value? new Date(obsDate.value).toISOString() : new Date().toISOString();
+      const note=obsNote.value.trim(), photo=obsPhoto.value.trim();
+      const pos = meMarker? meMarker.getLatLng() : map.getCenter();
+      state.obs.push({ id:"O-"+Math.random().toString(36).slice(2,8), lotId:activeLotId, campaign:state.campaign, type, when, note, photo, lat:pos.lat, lng:pos.lng });
+      obsNote.value=""; obsPhoto.value=""; saveState();
+    });
+
+    // Export Excel (3 hojas)
+    document.getElementById('btnExportXLSX').addEventListener('click', ()=>{
+      const infoLote = state.lots.map(l=>({
+        "Establecimiento": l.farm || "",
+        "Lote": l.name || "",
+        "Cultivo": (l.cultivo && l.cultivo.cultivo) || l.crop || "",
+        "Hibrido/Variedad": (l.cultivo && l.cultivo.variedad) || "",
+        "Fecha": (l.cultivo && l.cultivo.siembra) || ""
+      }));
+      const pulv = state.pulv.map(p=>{
+        const lot = state.lots.find(l=>l.id===p.lotId) || {};
+        return {
+          "Establecimiento": lot.farm || "",
+          "Lote": lot.name || "",
+          "Cultivo": (lot.cultivo && lot.cultivo.cultivo) || lot.crop || "",
+          "Fecha": (p.when && new Date(p.when).toISOString().slice(0,10)) || "",
+          "Productos": p.producto || "",
+          "Dosis": p.dosis || ""
+        };
+      });
+      const obs = state.obs.map(o=>{
+        const lot = state.lots.find(l=>l.id===o.lotId) || {};
+        return {
+          "Establecimiento": lot.farm || "",
+          "Lote": lot.name || "",
+          "Cultivo": (lot.cultivo && lot.cultivo.cultivo) || lot.crop || "",
+          "Fecha": (o.when && new Date(o.when).toISOString().slice(0,10)) || "",
+          "Observaciones": o.note || ""
+        };
+      });
+      const wsInfo = XLSX.utils.json_to_sheet(infoLote);
+      const wsPulv = XLSX.utils.json_to_sheet(pulv);
+      const wsObs = XLSX.utils.json_to_sheet(obs);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, wsInfo, "Info Lote");
+      XLSX.utils.book_append_sheet(wb, wsPulv, "Pulverizaciones");
+      XLSX.utils.book_append_sheet(wb, wsObs, "Observaciones");
+      XLSX.writeFile(wb, "EL_MOTIVO_SA_datos.xlsx");
+    });
+
+    // Export/Import JSON
+    document.getElementById('btnExport').addEventListener('click', ()=>{
+      const a=document.createElement('a'); a.href="data:text/json;charset=utf-8,"+encodeURIComponent(JSON.stringify(state,null,2)); a.download=`EL_MOTIVO_SA_${state.campaign.replace('/','-')}.json`; a.click();
+    });
+    document.getElementById('importFile').addEventListener('change', (e)=>{
+      const file=e.target.files[0]; if(!file) return; const reader=new FileReader();
+      reader.onload=()=>{ try{ const imported=JSON.parse(reader.result); if(!imported.lots||!imported.obs||!imported.pulv) throw new Error("Archivo inválido"); state=imported; saveState(); alert("Datos importados correctamente."); }catch(err){ alert("No se pudo importar: "+err.message); } };
+      reader.readAsText(file);
+    });
+
+    // Estado inicial
+    if(!state.lots.length){
+      state.lots.push({ id:"L1-2024", farm:"Estancia Esperanza", name:"Lote Norte", crop:"Maíz", area:18, notes:"Suelos arenosos", lat:-33.182, lng:-64.315, campaign:"2024/25", cultivo:{cultivo:"Maíz", variedad:"DK 72-10", siembra:"2024-09-20"} });
+      state.lots.push({ id:"L2-2024", farm:"Estancia Esperanza", name:"Lote Sur", crop:"Soja", area:22, notes:"Bajo salino", lat:-33.187, lng:-64.319, campaign:"2024/25", cultivo:{cultivo:"Soja", variedad:"DM 2772", siembra:"2024-11-01"} });
+      state.lots.push({ id:"L3-2024", farm:"San Miguel", name:"Cuartel 5", crop:"Trigo", area:30, notes:"Perfil cargado", lat:-33.192, lng:-64.31, campaign:"2024/25", cultivo:{cultivo:"Trigo", variedad:"Baguette 620", siembra:"2024-05-15"} });
+    }
+    render();
+    updateSyncState();
+  </script>
+</body>
+</html>

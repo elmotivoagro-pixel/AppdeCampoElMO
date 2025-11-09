@@ -1,0 +1,16 @@
+{
+  "name": "EL MOTIVO S.A.",
+  "short_name": "EL MOTIVO",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#006d46",
+  "theme_color": "#006d46",
+  "icons": [
+    {
+      "src": "icon-256.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
